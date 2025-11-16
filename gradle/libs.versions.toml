@@ -1,0 +1,14 @@
+[versions]
+agp = "8.11.2"
+appcompat = "1.7.1"
+dexkit = "2.0.7"
+material = "1.13.0"
+
+[libraries]
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+dexkit = { module = "org.luckypray:dexkit", version.ref = "dexkit" }
+xposed-api = { module = "de.robv.android.xposed:api", version = "82" }
+material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
