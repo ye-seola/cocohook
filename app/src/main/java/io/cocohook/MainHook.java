@@ -36,10 +36,10 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     LSocket lSocket = new LSocket();
-    Object locoSocketInstance = null;
-    Object packetIdCounterInstance = null;
-    Method getPacketIdMethod = null;
-    Method sendPacketMethod = null;
+    volatile Object locoSocketInstance = null;
+    volatile Object packetIdCounterInstance = null;
+    volatile Method getPacketIdMethod = null;
+    volatile Method sendPacketMethod = null;
 
     public MainHook() {
         try {
@@ -50,10 +50,22 @@ public class MainHook implements IXposedHookLoadPackage {
 
         lSocket.setMessageCallback((line) -> {
             try {
-                //noinspection DataFlowIssue
-                var packetId = (int) getPacketIdMethod.invoke(packetIdCounterInstance);
+                Method sendMethod = sendPacketMethod;
+                Method packetIdMethod = getPacketIdMethod;
+                Object socketInstance = locoSocketInstance;
+                Object counterInstance = packetIdCounterInstance;
+                if (sendMethod == null || packetIdMethod == null || socketInstance == null || counterInstance == null) {
+                    Log.d("LocoHook", "inject skipped: LOCO hook state is not ready");
+                    return;
+                }
+
+                var packetId = (int) packetIdMethod.invoke(counterInstance);
 
                 byte[] decoded = Base64.decode(line.strip(), Base64.DEFAULT);
+                if (decoded.length < Integer.BYTES) {
+                    Log.d("LocoHook", "inject skipped: packet is shorter than the packet id field");
+                    return;
+                }
 
                 byte[] pidBytes = ByteBuffer.allocate(4)
                         .order(ByteOrder.LITTLE_ENDIAN)
@@ -61,7 +73,14 @@ public class MainHook implements IXposedHookLoadPackage {
                         .array();
 
                 System.arraycopy(pidBytes, 0, decoded, 0, 4);
-                sendPacketMethod.invoke(locoSocketInstance, (Object) decoded);
+                Object sink = sendMethod.invoke(socketInstance, (Object) decoded);
+                if (sink != null) {
+                    try {
+                        sink.getClass().getMethod("flush").invoke(sink);
+                    } catch (Throwable flushError) {
+                        Log.d("LocoHook", "flush failed: " + flushError);
+                    }
+                }
             } catch (Throwable e) {
                 Log.d("LocoHook", e.toString());
             }

@@ -9,17 +9,17 @@ import java.util.function.Consumer;
 public class LSocket {
     private ServerSocket serverSocket;
     private final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
-    private Consumer<String> messageCallback;
+    private volatile Consumer<String> messageCallback;
     private Thread acceptThread;
     private Thread pingThread;
-    private boolean running = false;
+    private volatile boolean running = false;
 
     public void startServer(int port) throws IOException {
         running = true;
 
         serverSocket = new ServerSocket();
         serverSocket.setReuseAddress(true);
-        serverSocket.bind(new InetSocketAddress(port));
+        serverSocket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
 
         acceptThread = new Thread(this::acceptLoop);
         acceptThread.start();
@@ -110,7 +110,8 @@ public class LSocket {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     if (line.equals("PING")) continue;
-                    if (messageCallback != null) messageCallback.accept(line);
+                    Consumer<String> callback = messageCallback;
+                    if (callback != null) callback.accept(line);
                 }
             } catch (IOException ignored) {
             } finally {
@@ -136,4 +137,3 @@ public class LSocket {
         }
     }
 }
-
